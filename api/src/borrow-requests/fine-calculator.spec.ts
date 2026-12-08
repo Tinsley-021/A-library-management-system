@@ -1,22 +1,15 @@
-export function calculateFine(
-  dueDate: Date,
-  returnDate: Date,
-  ratePerDay: number,
-): number {
-  if (
-    Number.isNaN(dueDate.getTime()) ||
-    Number.isNaN(returnDate.getTime()) ||
-    !Number.isFinite(ratePerDay) ||
-    ratePerDay < 0
-  ) {
-    throw new Error('Dates must be valid and ratePerDay must be non-negative.');
-  }
+import { calculateFine } from './fine-calculator';
 
-  const millisecondsPerDay = 24 * 60 * 60 * 1000;
-  const lateDays = Math.max(
-    0,
-    Math.ceil((returnDate.getTime() - dueDate.getTime()) / millisecondsPerDay),
-  );
+describe('calculateFine', () => {
+  const dueDate = new Date('2026-01-10T12:00:00.000Z');
 
-  return lateDays * ratePerDay;
-}
+  it('returns zero for an on-time return', () => {
+    expect(calculateFine(dueDate, new Date('2026-01-10T12:00:00.000Z'), 2))
+      .toBe(0);
+  });
+
+  it('calculates a fine for a late return', () => {
+    expect(calculateFine(dueDate, new Date('2026-01-12T12:00:00.000Z'), 2))
+      .toBe(4);
+  });
+});
