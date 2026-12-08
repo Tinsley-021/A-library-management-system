@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -13,53 +14,54 @@ export class BorrowRequestsService {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  async create(userId: number, dto: CreateBorrowRequestDto) {
-    const uniqueBookIds = [...new Set(dto.bookIds)];
-
-    const books = await this.prisma.book.findMany({
-      where: { id: { in: uniqueBookIds } },
-      select: { id: true },
+  create(userId: number, dto: CreateBorrowRequestDto) {
+    return this.prisma.borrowRequest.create({
+      data: {
+        userId,
+        items: dto.books,
+      },
     });
-
-    if (books.length !== uniqueBookIds.length) {
-      throw new NotFoundException('One or more books were not found.');
-    }
-
-    return this.prisma.$transaction(
-      uniqueBookIds.map((bookId) =>
-        this.prisma.borrowRequest.create({
-          data: { userId, bookId },
-          include: { book: true },
-        }),
-      ),
-    );
   }
 
-  listAll() {
+  findAll() {
     return this.prisma.borrowRequest.findMany({
-      include: { user: true, book: true },
+      include: { user: true },
       orderBy: { requestedAt: 'desc' },
     });
   }
 
   async updateStatus(id: number, status: BorrowStatus) {
-    const request = await this.prisma.borrowRequest.findUnique({ where: { id } });
+    if (!Object.values(BorrowStatus).includes(status)) {
+      throw new BadRequestException('Invalid borrow request status.');
+    }
+
+    const request = await this.prisma.borrowRequest.findUnique({
+      where: { id },
+    });
     if (!request) throw new NotFoundException('Borrow request not found.');
 
-    const returnedAt = status === BorrowStatus.RETURNED ? new Date() : undefined;
-    const fineAmount =
-      status === BorrowStatus.RETURNED && request.dueDate
-        ? calculateFine(request.dueDate, returnedAt!, this.fineRatePerDay)
-        : undefined;
+    const data: {
+      status: BorrowStatus;
+      dueDate?: Date;
+      returnedAt?: Date;
+      fineAmount?: number;
+    } = { status };
+
+    if (status === BorrowStatus.APPROVED || status === BorrowStatus.BORROWED) {
+      data.dueDate = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
+    }
+
+    if (status === BorrowStatus.RETURNED) {
+      const returnedAt = new Date();
+      data.returnedAt = returnedAt;
+      data.fineAmount = request.dueDate
+        ? calculateFine(request.dueDate, returnedAt, this.fineRatePerDay)
+        : 0;
+    }
 
     return this.prisma.borrowRequest.update({
       where: { id },
-      data: {
-        status,
-        ...(returnedAt ? { returnedAt } : {}),
-        ...(fineAmount !== undefined ? { fineAmount } : {}),
-      },
-      include: { user: true, book: true },
+      data,
     });
   }
 }
