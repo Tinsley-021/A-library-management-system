@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   Param,
   ParseIntPipe,
@@ -9,43 +10,40 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { AuthGuard } from '@nestjs/passport';
 import { BorrowStatus } from '@prisma/client';
-import { Request } from 'express';
 import { BorrowRequestsService } from './borrow-requests.service';
 import { CreateBorrowRequestDto } from './dto/create-borrow-request.dto';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { RolesGuard } from '../auth/guards/roles.guard';
-import { Roles } from '../auth/decorators/roles.decorator';
-
-type AuthenticatedRequest = Request & { user: { id: number } };
 
 @Controller('borrow-requests')
-@UseGuards(JwtAuthGuard)
+@UseGuards(AuthGuard('jwt'))
 export class BorrowRequestsController {
   constructor(private readonly service: BorrowRequestsService) {}
 
   @Post()
-  create(
-    @Req() request: AuthenticatedRequest,
-    @Body() dto: CreateBorrowRequestDto,
-  ) {
-    return this.service.create(request.user.id, dto);
+  create(@Req() req: any, @Body() dto: CreateBorrowRequestDto) {
+    return this.service.create(Number(req.user.id), dto);
   }
 
   @Get()
-  @UseGuards(RolesGuard)
-  @Roles('librarian')
-  listAll() {
-    return this.service.listAll();
+  list(@Req() req: any) {
+    this.ensureLibrarian(req.user);
+    return this.service.findAll();
   }
 
   @Patch(':id/status')
-  @UseGuards(RolesGuard)
-  @Roles('librarian')
   updateStatus(
+    @Req() req: any,
     @Param('id', ParseIntPipe) id: number,
     @Body('status') status: BorrowStatus,
   ) {
+    this.ensureLibrarian(req.user);
     return this.service.updateStatus(id, status);
+  }
+
+  private ensureLibrarian(user: { role?: string }) {
+    if (user.role !== 'LIBRARIAN') {
+      throw new ForbiddenException('Librarian access required.');
+    }
   }
 }
