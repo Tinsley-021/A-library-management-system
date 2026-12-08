@@ -1,8 +1,23 @@
-import { ArrayMinSize, IsArray, IsInt } from 'class-validator';
+import { Type } from 'class-transformer';
+import {
+  ArrayMinSize,
+  IsArray,
+  IsInt,
+  Min,
+  ValidateNested,
+} from 'class-validator';
+
+class BorrowRequestBookDto {
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  bookId!: number;
+}
 
 export class CreateBorrowRequestDto {
   @IsArray()
   @ArrayMinSize(1)
-  @IsInt({ each: true })
-  bookIds!: number[];
+  @ValidateNested({ each: true })
+  @Type(() => BorrowRequestBookDto)
+  books!: BorrowRequestBookDto[];
 }
